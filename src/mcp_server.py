@@ -1,3 +1,5 @@
+"""MCP server exposing CommitShield Agent capabilities as callable tools."""
+
 from src.tools.privacy_scanner import detect_sensitive_info
 from src.tools.sanitizer import sanitize_text
 from src.tools.file_scanner import scan_file
@@ -48,7 +50,7 @@ def review_repo_tool(
     run_test: bool = False,
     llm_commit: bool = False,
 ) -> dict:
-    """Review a local Git repository before commit, optionally using Bailian LLM for commit message."""
+    """Review a local Git repository before commit and optionally use Bailian for the commit message."""
     test_result = run_tests(repo_path) if run_test else None
 
     review = review_repo(

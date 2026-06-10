@@ -1,3 +1,5 @@
+"""Command-line interface for CommitShield Agent."""
+
 import argparse
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from src.agent.report_builder import build_text_scan_report, build_repo_review_r
 
 
 def cmd_scan_text(args):
+    """Scan text from CLI arguments or a file and print or write a privacy report."""
     if args.text:
         text = args.text
     elif args.input:
@@ -31,6 +34,7 @@ def cmd_scan_text(args):
 
 
 def cmd_scan_file(args):
+    """Scan one file and print a privacy report for its contents."""
     result = scan_file(args.file)
 
     if not result["success"]:
@@ -51,6 +55,7 @@ def cmd_scan_file(args):
 
 
 def cmd_review_repo(args):
+    """Review a Git repository before commit and print or write the risk report."""
     test_result = None
 
     if args.run_tests:
@@ -76,6 +81,7 @@ def cmd_review_repo(args):
 
 
 def cmd_test_bailian(args):
+    """Print a minimal Bailian LLM connectivity check without project context."""
     result = test_bailian_connection()
 
     print("# Bailian Connection Test")
@@ -93,6 +99,7 @@ def cmd_test_bailian(args):
 
 
 def main():
+    """Parse CLI arguments and dispatch to the selected subcommand."""
     parser = argparse.ArgumentParser(description="CommitShield Agent CLI")
     subparsers = parser.add_subparsers(required=True)
 

@@ -1,3 +1,5 @@
+"""Bailian-backed commit message generation using sanitized repository context."""
+
 import json
 import os
 from typing import Any, Dict, Optional
@@ -31,6 +33,7 @@ Rules:
 
 
 def _import_openai_client():
+    """Import the OpenAI-compatible client lazily so non-LLM workflows stay lightweight."""
     try:
         from openai import OpenAI
     except ImportError as exc:
@@ -42,6 +45,7 @@ def _import_openai_client():
 
 
 def get_bailian_config() -> Dict[str, str]:
+    """Read Bailian connection settings from environment variables."""
     return {
         "api_key": os.getenv("DASHSCOPE_API_KEY", ""),
         "base_url": os.getenv("BAILIAN_BASE_URL", DEFAULT_BAILIAN_BASE_URL),
@@ -50,6 +54,7 @@ def get_bailian_config() -> Dict[str, str]:
 
 
 def _safe_privacy_findings(review: Dict[str, Any]) -> list[Dict[str, str]]:
+    """Return finding metadata that excludes raw secret values and previews."""
     findings = review.get("privacy_scan", {}).get("findings", [])
     safe_items = []
 
@@ -68,6 +73,7 @@ def build_commit_message_context(
     review: Dict[str, Any],
     sanitized_diff: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Build the sanitized context sent to the LLM for commit message generation."""
     status = review.get("status", {})
     diff_summary = review.get("diff_summary", {})
 
@@ -96,6 +102,7 @@ def build_commit_message_context(
 
 
 def parse_llm_json_response(content: str) -> Dict[str, str]:
+    """Parse the LLM response and fall back to a safe plain-text commit message."""
     content = content.strip()
 
     try:
@@ -125,6 +132,7 @@ def generate_commit_message_with_bailian(
     review: Dict[str, Any],
     sanitized_diff: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Generate a commit message with Bailian from sanitized review data when configured."""
     config = get_bailian_config()
 
     if not config["api_key"]:
@@ -190,6 +198,7 @@ def generate_commit_message_with_bailian(
 
 
 def test_bailian_connection() -> Dict[str, Any]:
+    """Run a minimal Bailian chat completion to validate credentials and connectivity."""
     config = get_bailian_config()
 
     if not config["api_key"]:

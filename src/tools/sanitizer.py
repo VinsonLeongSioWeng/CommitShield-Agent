@@ -1,3 +1,5 @@
+"""Redaction helpers for sensitive information detected in text."""
+
 from collections import Counter
 from typing import Dict, Any, List, Optional
 
@@ -12,6 +14,7 @@ SEVERITY_RANK = {
 
 
 def _calculate_risk_level(findings: List[Dict[str, Any]]) -> str:
+    """Calculate aggregate risk from finding severities."""
     if not findings:
         return "low"
 
@@ -25,6 +28,7 @@ def _calculate_risk_level(findings: List[Dict[str, Any]]) -> str:
 
 
 def sanitize_text(text: str, findings: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Replace detected sensitive spans with their configured redaction tokens."""
     if findings is None:
         scan_result = detect_sensitive_info(text)
         findings = scan_result["findings"]
@@ -34,6 +38,7 @@ def sanitize_text(text: str, findings: Optional[List[Dict[str, Any]]] = None) ->
 
     sanitized = text
 
+    # Apply replacements from the end so earlier offsets remain valid.
     for item in sorted(findings, key=lambda x: x["start"], reverse=True):
         sanitized = sanitized[: item["start"]] + item["redaction"] + sanitized[item["end"] :]
 

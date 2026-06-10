@@ -1,3 +1,5 @@
+"""Pattern-based sensitive information detection for text and Git diffs."""
+
 import ipaddress
 import re
 from typing import Dict, List, Any
@@ -91,6 +93,7 @@ PATTERNS = [
 
 
 def mask_preview(value: str) -> str:
+    """Return a short masked preview that is useful in reports without exposing secrets."""
     value = value.strip()
     if len(value) <= 8:
         return "***"
@@ -98,6 +101,7 @@ def mask_preview(value: str) -> str:
 
 
 def _is_documentation_ip(value: str) -> bool:
+    """Return whether an IP address belongs to RFC 5737 documentation ranges."""
     try:
         ip = ipaddress.ip_address(value)
     except ValueError:
@@ -107,6 +111,7 @@ def _is_documentation_ip(value: str) -> bool:
 
 
 def _should_ignore_finding(finding_type: str, raw_value: str) -> bool:
+    """Filter out scanner matches that are known to be safe examples."""
     if finding_type == "IP_ADDRESS" and _is_documentation_ip(raw_value):
         return True
 
@@ -114,6 +119,7 @@ def _should_ignore_finding(finding_type: str, raw_value: str) -> bool:
 
 
 def _dedupe_overlaps(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Keep the highest-priority non-overlapping findings for stable redaction."""
     sorted_findings = sorted(
         findings,
         key=lambda item: (
@@ -139,6 +145,7 @@ def _dedupe_overlaps(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def detect_sensitive_info(text: str) -> Dict[str, Any]:
+    """Detect supported sensitive-data patterns and return findings with risk metadata."""
     findings = []
 
     for pattern in PATTERNS:

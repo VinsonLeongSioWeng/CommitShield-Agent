@@ -1,3 +1,5 @@
+"""Prompt templates used by CommitShield's agent workflows."""
+
 SYSTEM_PROMPT = """
 You are CommitShield Agent, a developer security assistant.
 

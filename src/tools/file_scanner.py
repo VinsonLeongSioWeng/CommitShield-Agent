@@ -1,3 +1,5 @@
+"""File-level privacy scanning helpers."""
+
 from pathlib import Path
 from typing import Dict, Any
 
@@ -9,6 +11,7 @@ MAX_FILE_SIZE = 1024 * 1024
 
 
 def scan_file(file_path: str) -> Dict[str, Any]:
+    """Read, scan, and sanitize a local text file within the configured size limit."""
     path = Path(file_path).expanduser().resolve()
 
     if not path.exists():

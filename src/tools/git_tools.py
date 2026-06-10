@@ -1,3 +1,5 @@
+"""Git inspection and pre-commit risk review utilities."""
+
 import re
 import subprocess
 from pathlib import Path
@@ -41,6 +43,7 @@ DEMO_FIXTURE_FILES = {
 
 
 def _run_git(repo_path: str, args: List[str]) -> Dict[str, Any]:
+    """Run a Git command in the target repository and normalize the subprocess result."""
     repo = Path(repo_path).expanduser().resolve()
 
     try:
@@ -71,15 +74,18 @@ def _run_git(repo_path: str, args: List[str]) -> Dict[str, Any]:
 
 
 def _normalize_repo_path(path: str) -> str:
+    """Normalize Git paths to POSIX-style separators for stable matching."""
     return path.replace("\\", "/").strip()
 
 
 def _is_risky_file(path: str) -> bool:
+    """Return whether a path name suggests that it may contain sensitive configuration."""
     lowered = _normalize_repo_path(path).lower()
     return any(keyword in lowered for keyword in RISKY_FILE_KEYWORDS)
 
 
 def _is_demo_fixture_path(path: str) -> bool:
+    """Return whether a path is allowed to contain intentionally synthetic fixture data."""
     normalized = _normalize_repo_path(path)
 
     if normalized in DEMO_FIXTURE_FILES:
@@ -89,6 +95,7 @@ def _is_demo_fixture_path(path: str) -> bool:
 
 
 def _looks_like_ip_address(text: str) -> bool:
+    """Return whether a text fragment contains an IPv4 address."""
     return bool(
         re.search(
             r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
@@ -121,6 +128,7 @@ def _should_skip_git_review_added_line(file_path: str, added_line: str) -> bool:
 
 
 def get_git_status(repo_path: str) -> Dict[str, Any]:
+    """Return normalized branch, change, and risky-file status for a Git repository."""
     result = _run_git(repo_path, ["status", "--porcelain=v1", "-b"])
 
     if not result["success"]:
@@ -172,6 +180,7 @@ def get_git_status(repo_path: str) -> Dict[str, Any]:
 
 
 def get_git_diff(repo_path: str, staged_only: bool = False) -> Dict[str, Any]:
+    """Return the current Git diff plus a compact added/deleted line summary."""
     args = ["diff", "--cached"] if staged_only else ["diff"]
     result = _run_git(repo_path, args)
 
@@ -202,6 +211,7 @@ def get_git_diff(repo_path: str, staged_only: bool = False) -> Dict[str, Any]:
 
 
 def extract_added_lines_from_diff(diff_text: str) -> str:
+    """Extract added diff lines while skipping metadata and known demo fixture values."""
     added_lines = []
     current_file = ""
 
@@ -235,6 +245,7 @@ def extract_added_lines_from_diff(diff_text: str) -> str:
 
 
 def suggest_commit_message(status: Dict[str, Any], risk_level: str) -> str:
+    """Suggest a deterministic Conventional Commit message from status and risk signals."""
     changed_files = status.get("changed_files", [])
 
     if risk_level == "high":
@@ -260,6 +271,7 @@ def review_repo(
     run_tests_result: Optional[Dict[str, Any]] = None,
     use_llm_commit: bool = False,
 ) -> Dict[str, Any]:
+    """Assemble a pre-commit privacy, diff, test, and commit-message review."""
     status = get_git_status(repo_path)
     diff = get_git_diff(repo_path)
 

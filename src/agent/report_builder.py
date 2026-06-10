@@ -1,7 +1,10 @@
+"""Markdown report builders for CommitShield scan and repository review results."""
+
 from typing import Dict, Any
 
 
 def build_text_scan_report(scan_result: Dict[str, Any], sanitized_result: Dict[str, Any]) -> str:
+    """Build a human-readable Markdown report for a text privacy scan."""
     lines = []
     lines.append("# CommitShield Text Privacy Report")
     lines.append("")
@@ -42,6 +45,7 @@ def build_text_scan_report(scan_result: Dict[str, Any], sanitized_result: Dict[s
 
 
 def build_repo_review_report(review: Dict[str, Any]) -> str:
+    """Build a Markdown pre-commit report from normalized repository review data."""
     status = review["status"]
     privacy = review["privacy_scan"]
     test_result = review.get("test_result")

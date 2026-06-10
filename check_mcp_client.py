@@ -1,3 +1,5 @@
+"""Smoke-test client for the CommitShield MCP stdio server."""
+
 import asyncio
 import sys
 
@@ -6,6 +8,8 @@ from mcp.client.stdio import stdio_client
 
 
 async def main():
+    """Start the local MCP server, list tools, and call representative endpoints."""
+    # Use the current Python interpreter so the server shares this environment.
     server_params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "src.mcp_server"],
@@ -23,6 +27,7 @@ async def main():
 
             print("\nCalling sanitize_text_tool...")
 
+            # Synthetic values exercise redaction without exposing real credentials.
             sanitize_result = await session.call_tool(
                 "sanitize_text_tool",
                 {

@@ -1,3 +1,5 @@
+"""Safe test-command execution helpers for repository review workflows."""
+
 import shlex
 import subprocess
 from pathlib import Path
@@ -12,6 +14,7 @@ ALLOWED_COMMANDS = {
 
 
 def run_tests(repo_path: str, command: str = "python -m pytest") -> Dict[str, Any]:
+    """Run an allowlisted test command and return a compact execution summary."""
     normalized = " ".join(shlex.split(command))
 
     if normalized not in ALLOWED_COMMANDS:
