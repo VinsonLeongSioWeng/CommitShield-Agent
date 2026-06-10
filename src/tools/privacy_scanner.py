@@ -1,3 +1,4 @@
+import ipaddress
 import re
 from typing import Dict, List, Any
 
@@ -6,6 +7,12 @@ SEVERITY_SCORE = {
     "medium": 2,
     "high": 3,
 }
+
+DOCUMENTATION_IP_NETWORKS = [
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("198.51.100.0/24"),
+    ipaddress.ip_network("203.0.113.0/24"),
+]
 
 PATTERNS = [
     {
@@ -90,6 +97,22 @@ def mask_preview(value: str) -> str:
     return value[:4] + "***" + value[-4:]
 
 
+def _is_documentation_ip(value: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+
+    return any(ip in network for network in DOCUMENTATION_IP_NETWORKS)
+
+
+def _should_ignore_finding(finding_type: str, raw_value: str) -> bool:
+    if finding_type == "IP_ADDRESS" and _is_documentation_ip(raw_value):
+        return True
+
+    return False
+
+
 def _dedupe_overlaps(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     sorted_findings = sorted(
         findings,
@@ -121,6 +144,10 @@ def detect_sensitive_info(text: str) -> Dict[str, Any]:
     for pattern in PATTERNS:
         for match in re.finditer(pattern["regex"], text):
             raw_value = match.group(0)
+
+            if _should_ignore_finding(pattern["type"], raw_value):
+                continue
+
             findings.append(
                 {
                     "type": pattern["type"],

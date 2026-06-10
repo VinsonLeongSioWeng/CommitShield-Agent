@@ -31,6 +31,8 @@ def run_tests(repo_path: str, command: str = "python -m pytest") -> Dict[str, An
             text=True,
             capture_output=True,
             timeout=30,
+            encoding="utf-8",
+            errors="replace",
         )
 
         output = (completed.stdout + "\n" + completed.stderr).strip()

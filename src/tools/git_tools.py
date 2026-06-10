@@ -1,8 +1,11 @@
+import re
 import subprocess
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 from src.tools.privacy_scanner import detect_sensitive_info
+from src.tools.sanitizer import sanitize_text
+from src.tools.llm_commit import generate_commit_message_with_bailian
 
 
 RISKY_FILE_KEYWORDS = [
@@ -17,6 +20,25 @@ RISKY_FILE_KEYWORDS = [
     "key",
 ]
 
+DEMO_SECRET_MARKER = "commitshield: allow-demo-secret"
+
+DEMO_PLACEHOLDER_VALUES = [
+    "sk-test-demo",
+    "sk-test-demo-not-a-real-key",
+    "user@example.com",
+    "demo.user@example.com",
+    "your-bailian-api-key",
+]
+
+DEMO_FIXTURE_PATH_PREFIXES = [
+    "tests/",
+    "examples/",
+]
+
+DEMO_FIXTURE_FILES = {
+    "check_mcp_client.py",
+}
+
 
 def _run_git(repo_path: str, args: List[str]) -> Dict[str, Any]:
     repo = Path(repo_path).expanduser().resolve()
@@ -28,13 +50,17 @@ def _run_git(repo_path: str, args: List[str]) -> Dict[str, Any]:
             text=True,
             capture_output=True,
             timeout=20,
+            encoding="utf-8",
+            errors="replace",
         )
+
         return {
             "success": completed.returncode == 0,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
+            "stdout": completed.stdout or "",
+            "stderr": completed.stderr or "",
             "exit_code": completed.returncode,
         }
+
     except Exception as exc:
         return {
             "success": False,
@@ -44,9 +70,54 @@ def _run_git(repo_path: str, args: List[str]) -> Dict[str, Any]:
         }
 
 
+def _normalize_repo_path(path: str) -> str:
+    return path.replace("\\", "/").strip()
+
+
 def _is_risky_file(path: str) -> bool:
-    lowered = path.lower()
+    lowered = _normalize_repo_path(path).lower()
     return any(keyword in lowered for keyword in RISKY_FILE_KEYWORDS)
+
+
+def _is_demo_fixture_path(path: str) -> bool:
+    normalized = _normalize_repo_path(path)
+
+    if normalized in DEMO_FIXTURE_FILES:
+        return True
+
+    return any(normalized.startswith(prefix) for prefix in DEMO_FIXTURE_PATH_PREFIXES)
+
+
+def _looks_like_ip_address(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
+            text,
+        )
+    )
+
+
+def _should_skip_git_review_added_line(file_path: str, added_line: str) -> bool:
+    """
+    Ignore known synthetic demo fixtures in Git review.
+
+    This does NOT disable scanner behavior globally. It only prevents the
+    pre-commit review from blocking commits because of intentional fake data
+    used in tests, examples, or MCP demo client code.
+    """
+    normalized_path = _normalize_repo_path(file_path)
+    lowered_line = added_line.lower()
+
+    if DEMO_SECRET_MARKER in lowered_line:
+        return True
+
+    if any(value in added_line for value in DEMO_PLACEHOLDER_VALUES):
+        return True
+
+    if _is_demo_fixture_path(normalized_path) and _looks_like_ip_address(added_line):
+        return True
+
+    return False
 
 
 def get_git_status(repo_path: str) -> Dict[str, Any]:
@@ -110,9 +181,16 @@ def get_git_diff(repo_path: str, staged_only: bool = False) -> Dict[str, Any]:
             "error": result["stderr"],
         }
 
-    diff = result["stdout"]
-    added_lines = sum(1 for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
-    deleted_lines = sum(1 for line in diff.splitlines() if line.startswith("-") and not line.startswith("---"))
+    diff = result.get("stdout") or ""
+
+    added_lines = sum(
+        1 for line in diff.splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    )
+    deleted_lines = sum(
+        1 for line in diff.splitlines()
+        if line.startswith("-") and not line.startswith("---")
+    )
 
     return {
         "success": True,
@@ -121,6 +199,39 @@ def get_git_diff(repo_path: str, staged_only: bool = False) -> Dict[str, Any]:
         "added_lines": added_lines,
         "deleted_lines": deleted_lines,
     }
+
+
+def extract_added_lines_from_diff(diff_text: str) -> str:
+    added_lines = []
+    current_file = ""
+
+    for line in diff_text.splitlines():
+        if line.startswith("+++ b/"):
+            current_file = line[len("+++ b/") :].strip()
+            continue
+
+        if line.startswith("+++ /dev/null"):
+            current_file = ""
+            continue
+
+        if line.startswith("diff --git "):
+            parts = line.split()
+            if len(parts) >= 4 and parts[3].startswith("b/"):
+                current_file = parts[3][2:]
+            continue
+
+        if line.startswith("+++") or line.startswith("---"):
+            continue
+
+        if line.startswith("+"):
+            added_line = line[1:]
+
+            if _should_skip_git_review_added_line(current_file, added_line):
+                continue
+
+            added_lines.append(added_line)
+
+    return "\n".join(added_lines)
 
 
 def suggest_commit_message(status: Dict[str, Any], risk_level: str) -> str:
@@ -138,10 +249,17 @@ def suggest_commit_message(status: Dict[str, Any], risk_level: str) -> str:
     if any(file.startswith("src/tools/") for file in changed_files):
         return "feat(tools): add privacy and git review utilities"
 
+    if any(file.startswith("src/mcp_server.py") for file in changed_files):
+        return "feat(mcp): expose commitshield tools through MCP"
+
     return "chore: update commitshield agent implementation"
 
 
-def review_repo(repo_path: str, run_tests_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def review_repo(
+    repo_path: str,
+    run_tests_result: Optional[Dict[str, Any]] = None,
+    use_llm_commit: bool = False,
+) -> Dict[str, Any]:
     status = get_git_status(repo_path)
     diff = get_git_diff(repo_path)
 
@@ -151,7 +269,10 @@ def review_repo(repo_path: str, run_tests_result: Optional[Dict[str, Any]] = Non
     if not diff["success"]:
         return {"success": False, "error": diff["error"]}
 
-    scan_result = detect_sensitive_info(diff["diff"])
+    added_diff_text = extract_added_lines_from_diff(diff["diff"])
+    scan_result = detect_sensitive_info(added_diff_text)
+    sanitized_diff_result = sanitize_text(added_diff_text, scan_result["findings"])
+
     risk_level = scan_result["risk_level"]
 
     if status["risky_files"] and risk_level != "high":
@@ -164,9 +285,9 @@ def review_repo(repo_path: str, run_tests_result: Optional[Dict[str, Any]] = Non
     else:
         recommendation = "No high-risk secret was detected in current diff."
 
-    commit_message = suggest_commit_message(status, risk_level)
+    local_commit_message = suggest_commit_message(status, risk_level)
 
-    return {
+    review = {
         "success": True,
         "repo_path": str(Path(repo_path).expanduser().resolve()),
         "status": status,
@@ -178,6 +299,24 @@ def review_repo(repo_path: str, run_tests_result: Optional[Dict[str, Any]] = Non
         "privacy_scan": scan_result,
         "risk_level": risk_level,
         "recommendation": recommendation,
-        "suggested_commit_message": commit_message,
+        "suggested_commit_message": local_commit_message,
+        "suggested_commit_message_source": "local_rules",
+        "local_suggested_commit_message": local_commit_message,
+        "llm_commit_result": None,
         "test_result": run_tests_result,
     }
+
+    if use_llm_commit:
+        llm_result = generate_commit_message_with_bailian(
+            review=review,
+            sanitized_diff=sanitized_diff_result["sanitized_text"],
+        )
+        review["llm_commit_result"] = llm_result
+
+        if llm_result.get("success") and llm_result.get("commit_message"):
+            review["suggested_commit_message"] = llm_result["commit_message"]
+            review["suggested_commit_message_source"] = (
+                f"{llm_result.get('provider', 'llm')}:{llm_result.get('model', 'unknown')}"
+            )
+
+    return review

@@ -6,6 +6,7 @@ from src.tools.sanitizer import sanitize_text
 from src.tools.file_scanner import scan_file
 from src.tools.git_tools import review_repo
 from src.tools.test_runner import run_tests
+from src.tools.llm_commit import test_bailian_connection
 from src.agent.report_builder import build_text_scan_report, build_repo_review_report
 
 
@@ -31,6 +32,7 @@ def cmd_scan_text(args):
 
 def cmd_scan_file(args):
     result = scan_file(args.file)
+
     if not result["success"]:
         raise SystemExit(result["error"])
 
@@ -50,10 +52,15 @@ def cmd_scan_file(args):
 
 def cmd_review_repo(args):
     test_result = None
+
     if args.run_tests:
         test_result = run_tests(args.repo, args.test_command)
 
-    review = review_repo(args.repo, test_result)
+    review = review_repo(
+        repo_path=args.repo,
+        run_tests_result=test_result,
+        use_llm_commit=args.llm_commit,
+    )
 
     if not review["success"]:
         raise SystemExit(review["error"])
@@ -66,6 +73,23 @@ def cmd_review_repo(args):
         print(f"Report written to: {args.output}")
     else:
         print(report)
+
+
+def cmd_test_bailian(args):
+    result = test_bailian_connection()
+
+    print("# Bailian Connection Test")
+    print("")
+    print(f"Provider: {result.get('provider')}")
+    print(f"Model: {result.get('model')}")
+    print(f"Base URL: {result.get('base_url')}")
+    print(f"Success: {result.get('success')}")
+
+    if result.get("response_preview"):
+        print(f"Response Preview: {result['response_preview']}")
+
+    if result.get("error"):
+        print(f"Error: {result['error']}")
 
 
 def main():
@@ -86,8 +110,16 @@ def main():
     review.add_argument("--repo", default=".", help="Repository path")
     review.add_argument("--run-tests", action="store_true", help="Run tests before report")
     review.add_argument("--test-command", default="python -m pytest", help="Test command")
+    review.add_argument(
+        "--llm-commit",
+        action="store_true",
+        help="Use Bailian LLM to generate suggested commit message from sanitized Git context",
+    )
     review.add_argument("--output", help="Output Markdown report path")
     review.set_defaults(func=cmd_review_repo)
+
+    test_bailian = subparsers.add_parser("test-bailian", help="Test Bailian LLM connection")
+    test_bailian.set_defaults(func=cmd_test_bailian)
 
     args = parser.parse_args()
     args.func(args)

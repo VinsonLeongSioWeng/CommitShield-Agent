@@ -3,6 +3,7 @@ from src.tools.sanitizer import sanitize_text
 from src.tools.file_scanner import scan_file
 from src.tools.git_tools import review_repo
 from src.tools.test_runner import run_tests
+from src.tools.llm_commit import test_bailian_connection
 from src.agent.report_builder import build_repo_review_report, build_text_scan_report
 
 try:
@@ -27,6 +28,7 @@ def sanitize_text_tool(text: str) -> dict:
     """Sanitize sensitive information in text and return redacted output."""
     scan = detect_sensitive_info(text)
     sanitized = sanitize_text(text, scan["findings"])
+
     return {
         "scan": scan,
         "sanitized": sanitized,
@@ -41,10 +43,19 @@ def scan_file_tool(file_path: str) -> dict:
 
 
 @mcp.tool()
-def review_repo_tool(repo_path: str, run_test: bool = False) -> dict:
-    """Review a local Git repository before commit."""
+def review_repo_tool(
+    repo_path: str,
+    run_test: bool = False,
+    llm_commit: bool = False,
+) -> dict:
+    """Review a local Git repository before commit, optionally using Bailian LLM for commit message."""
     test_result = run_tests(repo_path) if run_test else None
-    review = review_repo(repo_path, test_result)
+
+    review = review_repo(
+        repo_path=repo_path,
+        run_tests_result=test_result,
+        use_llm_commit=llm_commit,
+    )
 
     if not review.get("success"):
         return review
@@ -53,6 +64,12 @@ def review_repo_tool(repo_path: str, run_test: bool = False) -> dict:
         "review": review,
         "report": build_repo_review_report(review),
     }
+
+
+@mcp.tool()
+def test_bailian_connection_tool() -> dict:
+    """Test Bailian LLM connection without sending project data."""
+    return test_bailian_connection()
 
 
 if __name__ == "__main__":
