@@ -1,0 +1,3 @@
+SECRET_KEY=dev-secret-123456
+OPENAI_API_KEY=sk-test-abcdefghijklmnopqrstuvwxyz123456
+DATABASE_URL=postgresql://admin:password@192.0.2.10:5432/app

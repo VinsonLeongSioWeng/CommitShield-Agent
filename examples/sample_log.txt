@@ -1,0 +1,5 @@
+Authorization: Bearer sk-test-abcdefghijklmnopqrstuvwxyz123456
+DB_URL=mysql://root:123456@127.0.0.1:3306/app
+C:\Users\Vinson\Projects\Finsight\.env
+user_email=2024211402@bupt.com
+password=123456
